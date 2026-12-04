@@ -293,12 +293,24 @@ function genFromBase(hex){
 }
 function genRandom(){return genMood(MOODS[Math.floor(rnd(0,MOODS.length))],null)}
 const bgLum=()=>S.bg.stops.reduce((a,c)=>a+lumOf(c),0)/S.bg.stops.length;
+function bgHue(){
+  let x=0,y=0;
+  S.bg.stops.forEach(c=>{const[hh,sa]=rgbToHsl(...hexToRgb(c)),w=.2+sa/100;x+=Math.cos(hh*Math.PI/180)*w;y+=Math.sin(hh*Math.PI/180)*w});
+  return(Math.atan2(y,x)*180/Math.PI+360)%360;
+}
+/* 背景のグラデーションの色味・明るさに、タイトル／ラベル／十字線の色（フチ含む）を合わせる */
 function autoContrast(){
-  const dark=bgLum()<.45,T=S.theme;
-  T.titleColor=dark?'#ffffff':'#111111';T.titleOutline=dark?'#1c1824':'#ffffff';
-  T.labelColor=dark?'#f3f0f6':'#8a8a8a';T.labelOutline=dark?'#1c1824':'#ffffff';
-  const[hh]=rgbToHsl(...hexToRgb(S.bg.stops[1]));
-  T.lineColor=hslToHex(hh,70,dark?38:86);
+  const dark=bgLum()<.45,T=S.theme,hh=bgHue();
+  const deep=hslToHex(hh,35,13);
+  T.titleColor=dark?'#ffffff':deep;T.titleOutline=dark?deep:'#ffffff';
+  T.labelColor=dark?hslToHex(hh,30,94):hslToHex(hh,16,45);T.labelOutline=dark?deep:'#ffffff';
+  T.lineColor=hslToHex(hh,dark?60:70,dark?38:86);
+}
+function matchTextColors(){
+  pushUndo();autoContrast();
+  const dark=bgLum()<.45,deep=hslToHex(bgHue(),35,13);
+  S.items.forEach(i=>{if(i.type==='text'&&!(i.bgOp>0)){i.color=dark?'#ffffff':deep;i.ol=dark?deep:'#ffffff'}});
+  renderAll();buildPanels();sched();toast('文字色をグラデーションに合わせました');
 }
 function doGen(fn){
   pushUndo();Object.assign(S.bg,fn());autoContrast();renderAll();buildPanels();sched();
@@ -654,6 +666,7 @@ function buildPanels(){
     h('div',{class:'sub'},'雰囲気から'),chips,
     F('check','ベース色相を反映',S,'useBase'),
     h('div',{class:'row'},h('button',{onclick:()=>doGen(genRandom)},'おまかせ（完全ランダム）')),
+    h('div',{class:'row'},h('button',{onclick:matchTextColors},'文字色をグラデーションに合わせる')),
     h('div',{class:'sub'},'手動で微調整'),
     F('color','色 1',S.bg.stops,0,{},rerender),F('color','色 2',S.bg.stops,1,{},rerender),F('color','色 3',S.bg.stops,2,{},rerender),
     F('range','角度',S.bg,'angle',{min:0,max:360,fmt:v=>v+'°'},rerender),
@@ -663,6 +676,8 @@ function buildPanels(){
   /* タイトル・ラベル */
   const T=S.theme;
   side.append(section('text','タイトル・軸ラベル',
+    h('div',{class:'row'},h('button',{onclick:matchTextColors},'文字色をグラデーションに合わせる')),
+    h('div',{class:'hint',style:{marginTop:0}},'タイトル・ラベル・十字線、板なしのテキストの文字色とフチ色を、背景に合わせて自動で選びます。'),
     F('text','タイトル',S,'title',{},rerender),
     F('text','上',S.labels,'top',{},rerender),F('text','下',S.labels,'bottom',{},rerender),
     F('text','左（縦書き）',S.labels,'left',{},rerender),F('text','右（縦書き）',S.labels,'right',{},rerender),
